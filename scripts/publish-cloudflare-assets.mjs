@@ -14,11 +14,11 @@ const modelSource = "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/ma
 
 const assets = [
   asset(
-    "wasm/json2leaf/5b9d68473210d6e9/json2leaf_bg.wasm",
+    "wasm/json2leaf/0bbc870444e0a12a/json2leaf_bg.wasm",
     "web/pkg/json2leaf_bg.wasm",
     "application/wasm",
-    285_670,
-    "5b9d68473210d6e9bc30e4e97b8319b7e74c0c2d1fc9d633d30e2e95d1ecfc02",
+    410_757,
+    "0bbc870444e0a12a6254202387696a8934e86dd70e10ba1f8c1ed115c5e9981b",
   ),
   asset(
     "runtime/pgrust/6e7bd0c5eb271606/postgres.wasm",

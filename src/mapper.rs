@@ -174,12 +174,7 @@ impl Mapper {
     }
 
     #[cfg(feature = "xml")]
-    pub fn stream_xml<F>(
-        &self,
-        name: &str,
-        input: &str,
-        mut on_leaf: F,
-    ) -> Result<(), io::Error>
+    pub fn stream_xml<F>(&self, name: &str, input: &str, mut on_leaf: F) -> Result<(), io::Error>
     where
         F: FnMut(LeafRef<'_>) -> io::Result<()>,
     {
@@ -337,7 +332,14 @@ impl Mapper {
             *col_types = col_state.iter().map(|s| s.finalize()).collect();
             for buffered in sample_buf.drain(..) {
                 let mut iter = buffered.iter().map(String::as_str);
-                emit_row(state, headers, field_nodes, col_types, &mut iter, *row_index);
+                emit_row(
+                    state,
+                    headers,
+                    field_nodes,
+                    col_types,
+                    &mut iter,
+                    *row_index,
+                );
                 *row_index += 1;
                 if state.sink.has_error() {
                     break;
@@ -362,7 +364,8 @@ impl Mapper {
                     first_row = false;
                 } else if !trimmed_end.is_empty() {
                     if !inferred {
-                        let owned: Vec<String> = trimmed_end.split('\t').map(str::to_owned).collect();
+                        let owned: Vec<String> =
+                            trimmed_end.split('\t').map(str::to_owned).collect();
                         update_col_inference(&mut col_state, &owned, null_sentinel);
                         sample_buf.push(owned);
                         if sample_buf.len() >= SAMPLE_ROWS {
@@ -379,7 +382,14 @@ impl Mapper {
                         }
                     } else {
                         let mut iter = trimmed_end.split('\t');
-                        emit_row(&mut state, &headers, &field_nodes, &col_types, &mut iter, row_index);
+                        emit_row(
+                            &mut state,
+                            &headers,
+                            &field_nodes,
+                            &col_types,
+                            &mut iter,
+                            row_index,
+                        );
                         row_index += 1;
                     }
                     if state.sink.has_error() {
@@ -427,7 +437,14 @@ impl Mapper {
                     }
                 } else {
                     let mut iter = row.iter().map(String::as_str);
-                    emit_row(&mut state, &headers, &field_nodes, &col_types, &mut iter, row_index);
+                    emit_row(
+                        &mut state,
+                        &headers,
+                        &field_nodes,
+                        &col_types,
+                        &mut iter,
+                        row_index,
+                    );
                     row_index += 1;
                 }
                 if state.sink.has_error() {
@@ -500,7 +517,11 @@ impl ColTypeState {
     }
 }
 
-fn update_col_inference(col_state: &mut [ColTypeState], row: &[String], null_sentinel: Option<&str>) {
+fn update_col_inference(
+    col_state: &mut [ColTypeState],
+    row: &[String],
+    null_sentinel: Option<&str>,
+) {
     for (col_idx, cell) in row.iter().enumerate() {
         if col_idx >= col_state.len() {
             break;
@@ -566,7 +587,11 @@ impl<'a, R: BufRead> StreamingCsvReader<'a, R> {
         }
     }
 
-    pub(crate) fn read_row(&mut self, out: &mut Vec<String>, cell_buf: &mut Vec<u8>) -> io::Result<bool> {
+    pub(crate) fn read_row(
+        &mut self,
+        out: &mut Vec<String>,
+        cell_buf: &mut Vec<u8>,
+    ) -> io::Result<bool> {
         out.clear();
         if self.eof {
             return Ok(false);
@@ -705,8 +730,9 @@ impl LeafSink for VecSink {
         let json_val = match data_type {
             DataType::String => Value::String(value.to_owned()),
             DataType::Boolean => Value::Bool(value.eq_ignore_ascii_case("true")),
-            DataType::Number => serde_json::from_str(value)
-                .unwrap_or_else(|_| Value::String(value.to_owned())),
+            DataType::Number => {
+                serde_json::from_str(value).unwrap_or_else(|_| Value::String(value.to_owned()))
+            }
         };
         self.push_value(data_type, name, record, path, json_val, path_hash);
     }
@@ -1252,7 +1278,10 @@ impl<'a, S: LeafSink> MapState<'a, S> {
                 );
             }
             Value::Array(items) => {
-                if self.config.compact_scalar_arrays && !current_path.is_empty() && is_scalar_array(items) {
+                if self.config.compact_scalar_arrays
+                    && !current_path.is_empty()
+                    && is_scalar_array(items)
+                {
                     let effective_field = if field_id == FIELD_EMPTY {
                         FIELD_SCALAR_ITEM
                     } else {
@@ -1281,8 +1310,7 @@ impl<'a, S: LeafSink> MapState<'a, S> {
                         break;
                     }
                     let index = u64::try_from(index).unwrap_or(u64::MAX);
-                    let child =
-                        self.child_record(&record, next_name.clone(), &steps, Some(index));
+                    let child = self.child_record(&record, next_name.clone(), &steps, Some(index));
                     self.visit(&next_name, "", FIELD_EMPTY, child, item);
                 }
             }
@@ -1317,10 +1345,8 @@ impl<'a, S: LeafSink> MapState<'a, S> {
         let mut override_record = None;
 
         if !self.overrides.is_empty()
-            && let Some((target_table, target_path)) = self
-                .overrides
-                .get(&(name.as_ref(), path.as_ref()))
-                .copied()
+            && let Some((target_table, target_path)) =
+                self.overrides.get(&(name.as_ref(), path.as_ref())).copied()
         {
             let steps = [
                 Part::Override(target_table.to_owned()),
@@ -1361,10 +1387,8 @@ impl<'a, S: LeafSink> MapState<'a, S> {
         let mut override_record = None;
 
         if !self.overrides.is_empty()
-            && let Some((target_table, target_path)) = self
-                .overrides
-                .get(&(name.as_ref(), path.as_ref()))
-                .copied()
+            && let Some((target_table, target_path)) =
+                self.overrides.get(&(name.as_ref(), path.as_ref())).copied()
         {
             let steps = [
                 Part::Override(target_table.to_owned()),

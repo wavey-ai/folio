@@ -28,22 +28,20 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_trigramindex_free: (a: number, b: number) => void;
-    readonly jsonToDot: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
-    readonly jsonToInsertSql: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
-    readonly jsonToSql: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
-    readonly mapJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
-    readonly mapJsonCompact: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
-    readonly mapXml: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
-    readonly mapXmlCompact: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly jsonToDot: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly jsonToInsertSql: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly jsonToSql: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly mapJson: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly mapJsonCompact: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly mapXml: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly mapXmlCompact: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly trigramindex_add: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly trigramindex_new: () => number;
-    readonly trigramindex_search: (a: number, b: number, c: number, d: number) => [number, number, number, number];
-    readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_malloc: (a: number, b: number) => number;
-    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
-    readonly __externref_table_dealloc: (a: number) => void;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
-    readonly __wbindgen_start: () => void;
+    readonly trigramindex_search: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
+    readonly __wbindgen_export: (a: number, b: number) => number;
+    readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
 }
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;

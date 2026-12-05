@@ -350,11 +350,8 @@ impl TypedLeavesWriter {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos();
-        let spool_dir = std::env::temp_dir().join(format!(
-            "folio_lake_spool_{}_{}",
-            std::process::id(),
-            nanos
-        ));
+        let spool_dir =
+            std::env::temp_dir().join(format!("folio_lake_spool_{}_{}", std::process::id(), nanos));
         fs::create_dir_all(&spool_dir)?;
         Ok(Self {
             config,
@@ -412,7 +409,12 @@ impl TypedLeavesWriter {
         Ok(())
     }
 
-    fn open_spool(&self, dataset_idx: usize, dataset_id: i16, append: bool) -> io::Result<ActiveSpool> {
+    fn open_spool(
+        &self,
+        dataset_idx: usize,
+        dataset_id: i16,
+        append: bool,
+    ) -> io::Result<ActiveSpool> {
         let open = |suffix: &str| -> io::Result<File> {
             fs::OpenOptions::new()
                 .create(true)
@@ -442,7 +444,11 @@ impl TypedLeavesWriter {
         if self.active.is_none() {
             self.begin_dataset("default")?;
         }
-        let active_idx = self.active.as_ref().expect("active spool initialized").dataset_idx;
+        let active_idx = self
+            .active
+            .as_ref()
+            .expect("active spool initialized")
+            .dataset_idx;
         let dataset_id = self.datasets[active_idx].dataset_id;
 
         if leaf.name == "_tree" {
@@ -450,7 +456,10 @@ impl TypedLeavesWriter {
             if is_deep_child {
                 self.datasets[active_idx].has_nested_children = true;
             }
-            if let Some(entry) = self.table_stats_cache.get_mut(&(dataset_id, leaf.path_hash)) {
+            if let Some(entry) = self
+                .table_stats_cache
+                .get_mut(&(dataset_id, leaf.path_hash))
+            {
                 entry.1 += 1;
                 if is_deep_child {
                     entry.2 = true;
@@ -493,7 +502,11 @@ impl TypedLeavesWriter {
             0 => {
                 let vh = crate::value_hash(leaf.value);
                 let nh = crate::norm_value_hash(leaf.value);
-                write!(active.text_writer, "{dataset_id}\t{field_id}\t{}\t", leaf.key)?;
+                write!(
+                    active.text_writer,
+                    "{dataset_id}\t{field_id}\t{}\t",
+                    leaf.key
+                )?;
                 write_opt_key(&mut active.text_writer, leaf.parent_key)?;
                 active.text_writer.write_all(b"\t")?;
                 write_copy_escaped(&mut active.text_writer, leaf.value)?;
@@ -502,7 +515,11 @@ impl TypedLeavesWriter {
             }
             1 => {
                 let nh = crate::norm_value_hash(leaf.value);
-                write!(active.num_writer, "{dataset_id}\t{field_id}\t{}\t", leaf.key)?;
+                write!(
+                    active.num_writer,
+                    "{dataset_id}\t{field_id}\t{}\t",
+                    leaf.key
+                )?;
                 write_opt_key(&mut active.num_writer, leaf.parent_key)?;
                 active.num_writer.write_all(b"\t")?;
                 write_copy_escaped(&mut active.num_writer, leaf.value)?;
@@ -517,7 +534,11 @@ impl TypedLeavesWriter {
                 } else {
                     "f"
                 };
-                write!(active.bool_writer, "{dataset_id}\t{field_id}\t{}\t", leaf.key)?;
+                write!(
+                    active.bool_writer,
+                    "{dataset_id}\t{field_id}\t{}\t",
+                    leaf.key
+                )?;
                 write_opt_key(&mut active.bool_writer, leaf.parent_key)?;
                 writeln!(active.bool_writer, "\t{b}")?;
                 self.datasets[active_idx].bool_rows += 1;
@@ -568,7 +589,10 @@ impl TypedLeavesWriter {
     pub fn finish_into<W: Write>(mut self, mut out: W) -> io::Result<W> {
         self.flush_active()?;
         for ((dataset_id, _), (tbl, cnt, has_par)) in std::mem::take(&mut self.table_stats_cache) {
-            let entry = self.table_stats.entry((dataset_id, tbl)).or_insert((0, false));
+            let entry = self
+                .table_stats
+                .entry((dataset_id, tbl))
+                .or_insert((0, false));
             entry.0 += cnt;
             entry.1 |= has_par;
         }
@@ -799,10 +823,22 @@ impl TypedLeavesWriter {
     }
 
     fn emit_hybrid_layer<W: Write>(&self, out: &mut W, threshold: u64) -> io::Result<()> {
-        writeln!(out, "-- ============================================================")?;
-        writeln!(out, "-- Folio Hybrid Layer: Materialized Typed Tables + Uniform lake.* Views")?;
-        writeln!(out, "-- Threshold: >= {threshold} records promoted to lake.mat_<entity>")?;
-        writeln!(out, "-- ============================================================")?;
+        writeln!(
+            out,
+            "-- ============================================================"
+        )?;
+        writeln!(
+            out,
+            "-- Folio Hybrid Layer: Materialized Typed Tables + Uniform lake.* Views"
+        )?;
+        writeln!(
+            out,
+            "-- Threshold: >= {threshold} records promoted to lake.mat_<entity>"
+        )?;
+        writeln!(
+            out,
+            "-- ============================================================"
+        )?;
         writeln!(out, "DROP SCHEMA IF EXISTS lake CASCADE;")?;
         writeln!(out, "CREATE SCHEMA lake;\n")?;
         out.write_all(AUTO_INDEX_FN_SQL.as_bytes())?;
@@ -861,7 +897,9 @@ impl TypedLeavesWriter {
                 .take(self.config.max_materialized_columns)
                 .collect();
             let selected = if selected.is_empty() {
-                cols.into_iter().take(self.config.max_materialized_columns).collect()
+                cols.into_iter()
+                    .take(self.config.max_materialized_columns)
+                    .collect()
             } else {
                 selected
             };
@@ -907,7 +945,10 @@ impl TypedLeavesWriter {
                     sql_lit(&mat_name)
                 )?;
                 writeln!(out, "ANALYZE lake.{q_mat};")?;
-                writeln!(out, "CREATE VIEW lake.{q_view} AS SELECT * FROM lake.{q_mat};")?;
+                writeln!(
+                    out,
+                    "CREATE VIEW lake.{q_view} AS SELECT * FROM lake.{q_mat};"
+                )?;
                 writeln!(
                     out,
                     "INSERT INTO folio_entities (dataset_id, table_name, view_name, materialized, record_count, typed_columns, overflow_fields) VALUES ({dataset_id}, {}, {}, true, {rec_count}, {}, {overflow_count});\n",
@@ -990,7 +1031,9 @@ fn build_entity_pivot_sql(
         ctes.push(format!(
             "t_piv AS (\n    SELECT record_key,\n{proj}\n    FROM leaves_text\n    WHERE dataset_id = {dataset_id} AND field_id IN ({ids})\n    GROUP BY record_key\n)"
         ));
-        joins.push(format!("{join_kw} t_piv ON t_piv.record_key = r.record_key"));
+        joins.push(format!(
+            "{join_kw} t_piv ON t_piv.record_key = r.record_key"
+        ));
         non_empty_checks.push("t_piv.record_key IS NOT NULL");
         for (col, _) in &text_cols {
             selects.push(format!("    t_piv.{}", quote_ident(col)));
@@ -1013,7 +1056,9 @@ fn build_entity_pivot_sql(
         ctes.push(format!(
             "n_piv AS (\n    SELECT record_key,\n{proj}\n    FROM leaves_num\n    WHERE dataset_id = {dataset_id} AND field_id IN ({ids})\n    GROUP BY record_key\n)"
         ));
-        joins.push(format!("{join_kw} n_piv ON n_piv.record_key = r.record_key"));
+        joins.push(format!(
+            "{join_kw} n_piv ON n_piv.record_key = r.record_key"
+        ));
         non_empty_checks.push("n_piv.record_key IS NOT NULL");
         for (col, _) in &num_cols {
             selects.push(format!("    n_piv.{}", quote_ident(col)));
@@ -1036,7 +1081,9 @@ fn build_entity_pivot_sql(
         ctes.push(format!(
             "b_piv AS (\n    SELECT record_key,\n{proj}\n    FROM leaves_bool\n    WHERE dataset_id = {dataset_id} AND field_id IN ({ids})\n    GROUP BY record_key\n)"
         ));
-        joins.push(format!("{join_kw} b_piv ON b_piv.record_key = r.record_key"));
+        joins.push(format!(
+            "{join_kw} b_piv ON b_piv.record_key = r.record_key"
+        ));
         non_empty_checks.push("b_piv.record_key IS NOT NULL");
         for (col, _) in &bool_cols {
             selects.push(format!("    b_piv.{}", quote_ident(col)));
@@ -1059,7 +1106,9 @@ fn build_entity_pivot_sql(
         ctes.push(format!(
             "ts_piv AS (\n    SELECT record_key,\n{proj}\n    FROM leaves_ts\n    WHERE dataset_id = {dataset_id} AND field_id IN ({ids})\n    GROUP BY record_key\n)"
         ));
-        joins.push(format!("{join_kw} ts_piv ON ts_piv.record_key = r.record_key"));
+        joins.push(format!(
+            "{join_kw} ts_piv ON ts_piv.record_key = r.record_key"
+        ));
         non_empty_checks.push("ts_piv.record_key IS NOT NULL");
         for (col, _) in &ts_cols {
             selects.push(format!("    ts_piv.{}", quote_ident(col)));
@@ -1160,7 +1209,12 @@ pub(crate) fn is_iso8601_timestamp(s: &str) -> bool {
     if b.len() < 20 || b.len() > 35 {
         return false;
     }
-    if b[4] != b'-' || b[7] != b'-' || (b[10] != b'T' && b[10] != b' ') || b[13] != b':' || b[16] != b':' {
+    if b[4] != b'-'
+        || b[7] != b'-'
+        || (b[10] != b'T' && b[10] != b' ')
+        || b[13] != b':'
+        || b[16] != b':'
+    {
         return false;
     }
     let parse2 = |i: usize| -> Option<u32> {
@@ -1219,8 +1273,12 @@ pub(crate) fn is_iso8601_timestamp(s: &str) -> bool {
             if pos + 6 != b.len() || b[pos + 3] != b':' {
                 return false;
             }
-            let Some(tz_h) = parse2(pos + 1) else { return false };
-            let Some(tz_m) = parse2(pos + 4) else { return false };
+            let Some(tz_h) = parse2(pos + 1) else {
+                return false;
+            };
+            let Some(tz_m) = parse2(pos + 4) else {
+                return false;
+            };
             tz_h <= 14 && tz_m <= 59
         }
         _ => false,
@@ -1604,7 +1662,8 @@ mod tests {
         let mapper = Mapper::new(Config::default());
         let mut writer = TypedLeavesWriter::with_config(LakeConfig::hybrid(2)).unwrap();
         writer.begin_dataset("orders").unwrap();
-        let csv = b"id,amount,created_at\n1,10.5,2025-01-15T15:00:00Z\n2,25.0,2025-01-16T09:30:00Z\n";
+        let csv =
+            b"id,amount,created_at\n1,10.5,2025-01-15T15:00:00Z\n2,25.0,2025-01-16T09:30:00Z\n";
         mapper
             .stream_delimited("orders", &csv[..], b',', None, |leaf| {
                 writer.write_leaf_ref(leaf)

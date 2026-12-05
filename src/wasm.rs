@@ -74,10 +74,18 @@ pub fn map_json_compact(
     input: &[u8],
     config_json: Option<String>,
 ) -> Result<Vec<u8>, JsValue> {
-    let leaves = Mapper::new(compact_config(config_json)?)
-        .map_json(name, input)
-        .map_err(js_error)?;
-    compact::encode(&leaves).map_err(js_error)
+    let mut encoder = compact::StreamEncoder::new();
+    let mut enc_err: Option<String> = None;
+    Mapper::new(compact_config(config_json)?)
+        .stream_json(name, input, |leaf| {
+            if let Err(err) = encoder.push(leaf) {
+                enc_err = Some(err);
+                return Err(std::io::Error::other("compact encode error"));
+            }
+            Ok(())
+        })
+        .map_err(|err| enc_err.take().map_or_else(|| js_error(err), js_error))?;
+    encoder.finish().map_err(js_error)
 }
 
 #[wasm_bindgen(js_name = mapXmlCompact)]
@@ -87,10 +95,18 @@ pub fn map_xml_compact(
     config_json: Option<String>,
 ) -> Result<Vec<u8>, JsValue> {
     let input = std::str::from_utf8(input).map_err(js_error)?;
-    let leaves = Mapper::new(compact_config(config_json)?)
-        .map_xml(name, input)
-        .map_err(js_error)?;
-    compact::encode(&leaves).map_err(js_error)
+    let mut encoder = compact::StreamEncoder::new();
+    let mut enc_err: Option<String> = None;
+    Mapper::new(compact_config(config_json)?)
+        .stream_xml(name, input, |leaf| {
+            if let Err(err) = encoder.push(leaf) {
+                enc_err = Some(err);
+                return Err(std::io::Error::other("compact encode error"));
+            }
+            Ok(())
+        })
+        .map_err(|err| enc_err.take().map_or_else(|| js_error(err), js_error))?;
+    encoder.finish().map_err(js_error)
 }
 
 #[wasm_bindgen(js_name = jsonToSql)]

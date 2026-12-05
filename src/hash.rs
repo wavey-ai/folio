@@ -87,7 +87,11 @@ fn canonicalize_simple_number(s: &str) -> Option<String> {
         return None;
     }
     let int_trimmed = int_part.trim_start_matches('0');
-    let int_norm = if int_trimmed.is_empty() { "0" } else { int_trimmed };
+    let int_norm = if int_trimmed.is_empty() {
+        "0"
+    } else {
+        int_trimmed
+    };
     let frac_norm = frac_part
         .map(|f| f.trim_end_matches('0'))
         .filter(|f| !f.is_empty());

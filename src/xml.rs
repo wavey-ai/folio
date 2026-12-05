@@ -129,8 +129,13 @@ where
                 if stack.is_empty() {
                     require_new_root(&mut root_seen)?;
                 }
-                let frame =
-                    open_stream_frame_streaming(&element, &mut stack, &repeated, &mut builder, name)?;
+                let frame = open_stream_frame_streaming(
+                    &element,
+                    &mut stack,
+                    &repeated,
+                    &mut builder,
+                    name,
+                )?;
                 stack.push(frame);
             }
             Event::Empty(element) => {
@@ -138,8 +143,13 @@ where
                 if stack.is_empty() {
                     require_new_root(&mut root_seen)?;
                 }
-                let frame =
-                    open_stream_frame_streaming(&element, &mut stack, &repeated, &mut builder, name)?;
+                let frame = open_stream_frame_streaming(
+                    &element,
+                    &mut stack,
+                    &repeated,
+                    &mut builder,
+                    name,
+                )?;
                 finish_stream_frame_streaming(frame, &mut builder);
             }
             Event::Text(text) => run.push_str(&unescape(&text.xml_content()?)?),

@@ -4,12 +4,12 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, ValueEnum};
+#[cfg(feature = "parquet")]
+use json2leaf::ParquetLakeWriter;
 use json2leaf::{
     Config, DirectLakeWriter, Graph, InsertSqlWriter, LakeConfig, LeafRef, Mapper, SqlLayout,
     SqlWriter, TypedLeavesWriter,
 };
-#[cfg(feature = "parquet")]
-use json2leaf::ParquetLakeWriter;
 use walkdir::WalkDir;
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -301,8 +301,7 @@ fn stream_sql(
 
     if matches!(mode, SqlMode::Delta) {
         for path in files {
-            let name =
-                source_override.map_or_else(|| source_name(path), |s| Ok(s.to_owned()))?;
+            let name = source_override.map_or_else(|| source_name(path), |s| Ok(s.to_owned()))?;
             let ext = path
                 .extension()
                 .and_then(|e| e.to_str())
@@ -316,8 +315,8 @@ fn stream_sql(
                     path.display()
                 ),
             };
-            let f = File::open(path)
-                .with_context(|| format!("failed to open {}", path.display()))?;
+            let f =
+                File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
             let reader = BufReader::with_capacity(256 * 1024, f);
             DirectLakeWriter::write_delimited_delta(
                 &name,
@@ -357,10 +356,8 @@ fn stream_sql(
                     _ => {
                         writer
                             .ingest_nested(&name, |on_leaf| {
-                                stream_file(mapper, path, &name, null_sentinel, |leaf| {
-                                    on_leaf(leaf)
-                                })
-                                .map_err(std::io::Error::other)
+                                stream_file(mapper, path, &name, null_sentinel, on_leaf)
+                                    .map_err(std::io::Error::other)
                             })
                             .with_context(|| format!("failed to ingest {}", path.display()))?;
                     }
@@ -450,7 +447,7 @@ fn stream_parquet(
             _ => {
                 writer
                     .ingest_nested(&name, |on_leaf| {
-                        stream_file(mapper, path, &name, null_sentinel, |leaf| on_leaf(leaf))
+                        stream_file(mapper, path, &name, null_sentinel, on_leaf)
                             .map_err(std::io::Error::other)
                     })
                     .with_context(|| format!("failed to write parquet for {}", path.display()))?;

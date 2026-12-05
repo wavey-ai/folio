@@ -666,7 +666,10 @@ impl DirectLakeWriter {
         out.write_all(AUTO_INDEX_FN_SQL.as_bytes())?;
 
         // 1. Register datasets and create slim folio_search & folio_overflow partitions.
-        writeln!(out, "COPY folio_datasets (dataset_id, source_name) FROM stdin;")?;
+        writeln!(
+            out,
+            "COPY folio_datasets (dataset_id, source_name) FROM stdin;"
+        )?;
         for ds in &self.datasets {
             write!(out, "{}\t", ds.dataset_id)?;
             write_copy_escaped(&mut out, &ds.source_name)?;
@@ -770,7 +773,12 @@ impl DirectLakeWriter {
                 write!(out, "    root_key UUID NOT NULL")?;
                 for col in &tab.columns {
                     writeln!(out, ",")?;
-                    write!(out, "    {} {}", quote_ident(&col.sql_name), col.col_type.pg_type())?;
+                    write!(
+                        out,
+                        "    {} {}",
+                        quote_ident(&col.sql_name),
+                        col.col_type.pg_type()
+                    )?;
                 }
                 writeln!(out, "\n);")?;
 
@@ -800,9 +808,16 @@ impl DirectLakeWriter {
                     quote_ident(&format!("{mat_name}_rid_idx"))
                 )?;
                 writeln!(out, "ANALYZE lake.{q_mat};")?;
-                writeln!(out, "SELECT folio_auto_index('lake', {});", sql_lit(&mat_name))?;
+                writeln!(
+                    out,
+                    "SELECT folio_auto_index('lake', {});",
+                    sql_lit(&mat_name)
+                )?;
                 writeln!(out, "ANALYZE lake.{q_mat};")?;
-                writeln!(out, "CREATE VIEW lake.{q_view} AS SELECT * FROM lake.{q_mat};")?;
+                writeln!(
+                    out,
+                    "CREATE VIEW lake.{q_view} AS SELECT * FROM lake.{q_mat};"
+                )?;
                 writeln!(
                     out,
                     "INSERT INTO folio_entities (dataset_id, table_name, view_name, materialized, record_count, typed_columns, overflow_fields) VALUES ({d}, {}, {}, true, {}, {}, 0);\n",
@@ -842,7 +857,10 @@ impl DirectLakeWriter {
         d: i16,
         ns: &NestedStageMeta,
     ) -> io::Result<()> {
-        writeln!(out, "-- Staging nested dataset d{d} (dropped immediately after promotion)")?;
+        writeln!(
+            out,
+            "-- Staging nested dataset d{d} (dropped immediately after promotion)"
+        )?;
         writeln!(
             out,
             "CREATE TEMP TABLE _st_rec_{d} (rid BIGINT NOT NULL, record_key UUID NOT NULL, parent_key UUID, root_key UUID NOT NULL, table_name TEXT NOT NULL);"
@@ -873,7 +891,10 @@ impl DirectLakeWriter {
             out.write_all(b"\\.\n")?;
         }
         if ns.text_rows > 0 {
-            writeln!(out, "COPY _st_text_{d} (field_id, rid, record_key, val) FROM stdin;")?;
+            writeln!(
+                out,
+                "COPY _st_text_{d} (field_id, rid, record_key, val) FROM stdin;"
+            )?;
             stream_file_into(&self.spool_path(d, "s_text"), out)?;
             out.write_all(b"\\.\n")?;
             if ns.text_rows > 50_000 {
@@ -881,7 +902,10 @@ impl DirectLakeWriter {
             }
         }
         if ns.num_rows > 0 {
-            writeln!(out, "COPY _st_num_{d} (field_id, rid, record_key, val) FROM stdin;")?;
+            writeln!(
+                out,
+                "COPY _st_num_{d} (field_id, rid, record_key, val) FROM stdin;"
+            )?;
             stream_file_into(&self.spool_path(d, "s_num"), out)?;
             out.write_all(b"\\.\n")?;
             if ns.num_rows > 50_000 {
@@ -889,12 +913,18 @@ impl DirectLakeWriter {
             }
         }
         if ns.bool_rows > 0 {
-            writeln!(out, "COPY _st_bool_{d} (field_id, rid, record_key, val) FROM stdin;")?;
+            writeln!(
+                out,
+                "COPY _st_bool_{d} (field_id, rid, record_key, val) FROM stdin;"
+            )?;
             stream_file_into(&self.spool_path(d, "s_bool"), out)?;
             out.write_all(b"\\.\n")?;
         }
         if ns.ts_rows > 0 {
-            writeln!(out, "COPY _st_ts_{d} (field_id, rid, record_key, val) FROM stdin;")?;
+            writeln!(
+                out,
+                "COPY _st_ts_{d} (field_id, rid, record_key, val) FROM stdin;"
+            )?;
             stream_file_into(&self.spool_path(d, "s_ts"), out)?;
             out.write_all(b"\\.\n")?;
         }
@@ -967,7 +997,8 @@ impl DirectLakeWriter {
                 }
             }
 
-            let base_rel = unique_pg_ident(&sanitize_pg_ident(table_name), &mut self.used_rel_names);
+            let base_rel =
+                unique_pg_ident(&sanitize_pg_ident(table_name), &mut self.used_rel_names);
             let mat_name = format!("mat_{base_rel}");
             let q_mat = quote_ident(&mat_name);
             let q_view = quote_ident(&base_rel);
@@ -1007,9 +1038,16 @@ impl DirectLakeWriter {
                 )?;
             }
             writeln!(out, "ANALYZE lake.{q_mat};")?;
-            writeln!(out, "SELECT folio_auto_index('lake', {});", sql_lit(&mat_name))?;
+            writeln!(
+                out,
+                "SELECT folio_auto_index('lake', {});",
+                sql_lit(&mat_name)
+            )?;
             writeln!(out, "ANALYZE lake.{q_mat};")?;
-            writeln!(out, "CREATE VIEW lake.{q_view} AS SELECT * FROM lake.{q_mat};")?;
+            writeln!(
+                out,
+                "CREATE VIEW lake.{q_view} AS SELECT * FROM lake.{q_mat};"
+            )?;
             writeln!(
                 out,
                 "INSERT INTO folio_entities (dataset_id, table_name, view_name, materialized, record_count, typed_columns, overflow_fields) VALUES ({d}, {}, {}, true, {rec_count}, {}, {overflow_cnt});",
@@ -1170,7 +1208,7 @@ impl DirectLakeWriter {
             let rec_hex = std::str::from_utf8(&rec_hex_bytes).expect("ascii hex");
             let rid = hash::record_rid_from_hex(rec_hex);
             write!(out, "{rid}\t{rec_hex}\t{root_hex}\t{root_hex}")?;
-            for ci in 0..sql_cols.len() {
+            for (ci, &path_hash) in col_path_hashes.iter().enumerate().take(sql_cols.len()) {
                 out.write_all(b"\t")?;
                 let val = r.get(ci).map_or("", String::as_str);
                 if val.is_empty() || null_sentinel.is_some_and(|n| val == n) {
@@ -1178,7 +1216,7 @@ impl DirectLakeWriter {
                 } else {
                     write_copy_escaped(&mut out, val)?;
                     if !val.is_empty() && val.len() <= 256 {
-                        search_entries.push((col_path_hashes[ci], crate::norm_value_hash(val), rid));
+                        search_entries.push((path_hash, crate::norm_value_hash(val), rid));
                     }
                 }
             }
@@ -1223,11 +1261,7 @@ impl DirectLakeWriter {
     }
 }
 
-fn build_stage_pivot_sql(
-    d: i16,
-    table_name: &str,
-    cols: &[(String, &NestedFieldMeta)],
-) -> String {
+fn build_stage_pivot_sql(d: i16, table_name: &str, cols: &[(String, &NestedFieldMeta)]) -> String {
     let text_cols: Vec<_> = cols.iter().filter(|(_, f)| f.data_type == 0).collect();
     let num_cols: Vec<_> = cols.iter().filter(|(_, f)| f.data_type == 1).collect();
     let bool_cols: Vec<_> = cols.iter().filter(|(_, f)| f.data_type == 2).collect();
@@ -1272,7 +1306,9 @@ fn build_stage_pivot_sql(
             "t_piv AS (\n    SELECT record_key,\n{proj}\n    FROM _st_text_{d}\n    WHERE field_id IN ({})\n    GROUP BY record_key\n)",
             join_fids(&text_cols)
         ));
-        joins.push(format!("{join_kw} t_piv ON t_piv.record_key = r.record_key"));
+        joins.push(format!(
+            "{join_kw} t_piv ON t_piv.record_key = r.record_key"
+        ));
         checks.push("t_piv.record_key IS NOT NULL");
         for (c, _) in &text_cols {
             selects.push(format!("    t_piv.{}", quote_ident(c)));
@@ -1294,7 +1330,9 @@ fn build_stage_pivot_sql(
             "n_piv AS (\n    SELECT record_key,\n{proj}\n    FROM _st_num_{d}\n    WHERE field_id IN ({})\n    GROUP BY record_key\n)",
             join_fids(&num_cols)
         ));
-        joins.push(format!("{join_kw} n_piv ON n_piv.record_key = r.record_key"));
+        joins.push(format!(
+            "{join_kw} n_piv ON n_piv.record_key = r.record_key"
+        ));
         checks.push("n_piv.record_key IS NOT NULL");
         for (c, _) in &num_cols {
             selects.push(format!("    n_piv.{}", quote_ident(c)));
@@ -1316,7 +1354,9 @@ fn build_stage_pivot_sql(
             "b_piv AS (\n    SELECT record_key,\n{proj}\n    FROM _st_bool_{d}\n    WHERE field_id IN ({})\n    GROUP BY record_key\n)",
             join_fids(&bool_cols)
         ));
-        joins.push(format!("{join_kw} b_piv ON b_piv.record_key = r.record_key"));
+        joins.push(format!(
+            "{join_kw} b_piv ON b_piv.record_key = r.record_key"
+        ));
         checks.push("b_piv.record_key IS NOT NULL");
         for (c, _) in &bool_cols {
             selects.push(format!("    b_piv.{}", quote_ident(c)));
@@ -1338,7 +1378,9 @@ fn build_stage_pivot_sql(
             "ts_piv AS (\n    SELECT record_key,\n{proj}\n    FROM _st_ts_{d}\n    WHERE field_id IN ({})\n    GROUP BY record_key\n)",
             join_fids(&ts_cols)
         ));
-        joins.push(format!("{join_kw} ts_piv ON ts_piv.record_key = r.record_key"));
+        joins.push(format!(
+            "{join_kw} ts_piv ON ts_piv.record_key = r.record_key"
+        ));
         checks.push("ts_piv.record_key IS NOT NULL");
         for (c, _) in &ts_cols {
             selects.push(format!("    ts_piv.{}", quote_ident(c)));
@@ -1647,40 +1689,38 @@ pub mod parquet_out {
             let pq_file_name = format!("{rel_name}.parquet");
             let pq_path = self.out_dir.join(&pq_file_name);
 
-            let init_arrow =
-                |headers: &[String],
-                 col_states: &[TabularColState],
-                 next_fid: &mut i32,
-                 col_names: &mut Vec<String>,
-                 col_types: &mut Vec<LakeColType>,
-                 col_fids: &mut Vec<i32>,
-                 col_counts: &mut Vec<u64>,
-                 pq_writer: &mut Option<ArrowWriter<File>>,
-                 batch_buf: &mut Option<TypedBatchBuilder>|
-                 -> io::Result<()> {
-                    let mut used: HashSet<String> = HashSet::from([
-                        "rid".to_owned(),
-                        "record_key".to_owned(),
-                        "parent_key".to_owned(),
-                        "root_key".to_owned(),
-                    ]);
-                    for (i, raw) in headers.iter().enumerate() {
-                        let name =
-                            unique_pg_ident(&sanitize_pg_ident(&to_snake_case(raw)), &mut used);
-                        col_names.push(name);
-                        col_types.push(col_states[i].finalize());
-                        col_fids.push(*next_fid);
-                        *next_fid += 1;
-                        col_counts.push(0);
-                    }
-                    let schema = build_arrow_schema(col_names, col_types);
-                    let file = File::create(&pq_path)?;
-                    let writer = ArrowWriter::try_new(file, schema.clone(), Some(Self::writer_props()))
-                        .map_err(io::Error::other)?;
-                    *pq_writer = Some(writer);
-                    *batch_buf = Some(TypedBatchBuilder::new(schema, col_types));
-                    Ok(())
-                };
+            let init_arrow = |headers: &[String],
+                              col_states: &[TabularColState],
+                              next_fid: &mut i32,
+                              col_names: &mut Vec<String>,
+                              col_types: &mut Vec<LakeColType>,
+                              col_fids: &mut Vec<i32>,
+                              col_counts: &mut Vec<u64>,
+                              pq_writer: &mut Option<ArrowWriter<File>>,
+                              batch_buf: &mut Option<TypedBatchBuilder>|
+             -> io::Result<()> {
+                let mut used: HashSet<String> = HashSet::from([
+                    "rid".to_owned(),
+                    "record_key".to_owned(),
+                    "parent_key".to_owned(),
+                    "root_key".to_owned(),
+                ]);
+                for (i, raw) in headers.iter().enumerate() {
+                    let name = unique_pg_ident(&sanitize_pg_ident(&to_snake_case(raw)), &mut used);
+                    col_names.push(name);
+                    col_types.push(col_states[i].finalize());
+                    col_fids.push(*next_fid);
+                    *next_fid += 1;
+                    col_counts.push(0);
+                }
+                let schema = build_arrow_schema(col_names, col_types);
+                let file = File::create(&pq_path)?;
+                let writer = ArrowWriter::try_new(file, schema.clone(), Some(Self::writer_props()))
+                    .map_err(io::Error::other)?;
+                *pq_writer = Some(writer);
+                *batch_buf = Some(TypedBatchBuilder::new(schema, col_types));
+                Ok(())
+            };
 
             let mut line_str = String::new();
             let mut raw_buf = Vec::with_capacity(4096);
@@ -2086,9 +2126,12 @@ pub mod parquet_out {
                 let pq_file_name = format!("{rel_name}.parquet");
                 let pq_path = self.out_dir.join(&pq_file_name);
                 let schema = build_arrow_schema(&col_names, &col_types);
-                let mut pq_w =
-                    ArrowWriter::try_new(File::create(&pq_path)?, schema.clone(), Some(Self::writer_props()))
-                        .map_err(io::Error::other)?;
+                let mut pq_w = ArrowWriter::try_new(
+                    File::create(&pq_path)?,
+                    schema.clone(),
+                    Some(Self::writer_props()),
+                )
+                .map_err(io::Error::other)?;
                 let mut batch = TypedBatchBuilder::new(schema, &col_types);
 
                 let n_cols = col_names.len();
@@ -2120,8 +2163,8 @@ pub mod parquet_out {
                         }
                     }
                     if has_overflow && !overflow_map.is_empty() {
-                        row_slots[n_cols - 1] = serde_json::to_string(&overflow_map)
-                            .unwrap_or_default();
+                        row_slots[n_cols - 1] =
+                            serde_json::to_string(&overflow_map).unwrap_or_default();
                     }
                     let refs: Vec<&str> = row_slots.iter().map(String::as_str).collect();
                     batch.push_row(
@@ -2185,7 +2228,10 @@ pub mod parquet_out {
             pg.write_all(NORM_FUNCTIONS.as_bytes())?;
             pg.write_all(AUTO_INDEX_FN_SQL.as_bytes())?;
 
-            writeln!(pg, "COPY folio_datasets (dataset_id, source_name) FROM stdin;")?;
+            writeln!(
+                pg,
+                "COPY folio_datasets (dataset_id, source_name) FROM stdin;"
+            )?;
             for (d, src) in &self.datasets {
                 writeln!(pg, "{d}\t{src}")?;
             }
@@ -2215,7 +2261,12 @@ pub mod parquet_out {
                     writeln!(
                         pg,
                         "{}\t{}\t{}\t{}\t{ph}\t{dt_code}\t{}\t{}",
-                        c.field_id, ent.dataset_id, ent.entity_name, c.name, c.non_null_rows, ent.row_count
+                        c.field_id,
+                        ent.dataset_id,
+                        ent.entity_name,
+                        c.name,
+                        c.non_null_rows,
+                        ent.row_count
                     )?;
                 }
             }
@@ -2279,7 +2330,10 @@ pub mod parquet_out {
                 }
             }
             pg.write_all(super::DIRECT_LAKE_HELPERS.as_bytes())?;
-            writeln!(pg, "ANALYZE folio_datasets, folio_fields, folio_entities, folio_search;")?;
+            writeln!(
+                pg,
+                "ANALYZE folio_datasets, folio_fields, folio_entities, folio_search;"
+            )?;
             pg.flush()?;
             let _ = fs::remove_file(&self.search_spool_path);
 
@@ -2361,7 +2415,9 @@ pub mod parquet_out {
                     LakeColType::Text | LakeColType::Timestamp => {
                         ColBuilder::Str(StringBuilder::with_capacity(BATCH_ROWS, BATCH_ROWS * 16))
                     }
-                    LakeColType::Number => ColBuilder::Num(Float64Builder::with_capacity(BATCH_ROWS)),
+                    LakeColType::Number => {
+                        ColBuilder::Num(Float64Builder::with_capacity(BATCH_ROWS))
+                    }
                     LakeColType::Boolean => {
                         ColBuilder::Bool(BooleanBuilder::with_capacity(BATCH_ROWS))
                     }
@@ -2479,8 +2535,9 @@ mod tests {
     fn delta_upsert_generates_on_conflict_sql() {
         let csv = b"tconst,primary_title\ntt9999,Delta Film\n";
         let mut out = Vec::new();
-        let n = DirectLakeWriter::write_delimited_delta("titles", &csv[..], b',', None, 100, &mut out)
-            .unwrap();
+        let n =
+            DirectLakeWriter::write_delimited_delta("titles", &csv[..], b',', None, 100, &mut out)
+                .unwrap();
         assert_eq!(n, 1);
         let sql = String::from_utf8(out).unwrap();
         assert!(sql.contains("ON CONFLICT (record_key) DO UPDATE SET"));

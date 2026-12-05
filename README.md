@@ -201,6 +201,7 @@ Rows ordered by field, or partitioned by field type, keep one field's values tog
 The single-table `nodes` layout with text values is the exchange and browser format, not a store for large data.
 
 [`docs/hosted-postgres.md`](docs/hosted-postgres.md) has the setup, the full results, trees, indexes and the mapping issues found across nine document types.
+For our multi-format PostgreSQL 19 vs. DuckDB 2.0 vs. ClickHouse 26.11 data-lake benchmarks, direct-typed PG 19 lake (`--sql-layout direct-lake`), and ZSTD Parquet + PG 19 HTAP architecture (`--format parquet`), see [`docs/decision-log.md`](docs/decision-log.md) and [`docs/folio-data-lake-architecture.pdf`](docs/folio-data-lake-architecture.pdf).
 
 ## Local development
 
@@ -224,10 +225,10 @@ Runtime locations are defined in [`web/runtime-assets.js`](web/runtime-assets.js
 
 ## Command-line tool
 
-The `json2leaf` command reads JSON and XML files.
-Use it to generate PostgreSQL imports, mapped rows, or Graphviz schema diagrams outside the browser.
+The `json2leaf` command reads JSON, GeoJSON, JSONL/NDJSON, CSV, TSV, and XML files.
+Use it to generate PostgreSQL imports, direct-typed PG 19 data lakes, incremental ACID deltas, ZSTD Parquet HTAP bundles, mapped rows, or Graphviz schema diagrams outside the browser.
 
-Generate and load a PostgreSQL import script:
+Generate and load a standard `nodes` PostgreSQL import script:
 
 ```sh
 cargo run -- ./my/reporting/dir
@@ -235,6 +236,43 @@ psql -U postgres -d mydb -f output.sql
 ```
 
 Use `--sql-mode insert` for PostgreSQL single-user mode and pgrust Wasm.
+
+### Direct-typed PostgreSQL 19 data lake & incremental deltas
+
+Stream dense CSV/TSV files straight into typed `lake.mat_<entity>` tables (zero duplicate EAV rows), stage and promote nested JSON/GeoJSON/JSONL/XML with rare `<5%` attributes in `folio_overflow` (`folio_attr()`), and build a slim 20-byte `folio_search` index (`folio_search_global()`, `folio_discover_joins()`):
+
+```sh
+cargo run --release -- ./lake_inputs \
+  --compact-scalar-arrays \
+  --sql-layout direct-lake \
+  --output lake.sql
+psql -d mydb -f lake.sql
+```
+
+Apply fast transactional CSV/TSV delta upserts (inserts new rows, updates existing rows by stable `record_key`, and atomically updates `folio_search`):
+
+```sh
+cargo run --release -- ./new_rows.csv \
+  --source-name airports \
+  --sql-mode delta \
+  --delta-offset 86476 \
+  --output delta.sql
+psql -d mydb -f delta.sql
+```
+
+### ZSTD Parquet + PostgreSQL 19 / DuckDB 2.0 HTAP
+
+Emit ZSTD-compressed Apache Parquet files across all formats (including nested XML and GeoJSON, packing sparse fields into `_overflow` JSON) alongside `folio_catalog.json`, `pg_hot_tier.sql` (PG 19 MVCC hot delta tables + slim `folio_search`), `duckdb_htap.sql` (zero-copy Parquet + live PG delta anti-join), and `duckdb_htap_cached.sql` (warm DuckDB columnar cache + live PG deltas):
+
+```sh
+cargo run --release -- ./lake_inputs \
+  --compact-scalar-arrays \
+  --format parquet \
+  --output ./folio_parquet
+psql -d mydb -f ./folio_parquet/pg_hot_tier.sql
+```
+
+Use `--null-sentinel '\N'` for TSVs that encode nulls with sentinel tokens (such as IMDb TSVs).
 
 Generate a Graphviz DOT diagram:
 

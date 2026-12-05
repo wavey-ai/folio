@@ -11,8 +11,8 @@ function asset(publicPath, localPath) {
 
 export const RUNTIME_ASSETS = Object.freeze({
   json2leafWasm: asset(
-    "wasm/json2leaf/5b9d68473210d6e9/json2leaf_bg.wasm",
-    "./pkg/json2leaf_bg.wasm?v=20260823-6",
+    "wasm/json2leaf/0bbc870444e0a12a/json2leaf_bg.wasm",
+    "./pkg/json2leaf_bg.wasm?v=20261205-1",
   ),
   pgrustBase: asset(
     "runtime/pgrust/6e7bd0c5eb271606/",
