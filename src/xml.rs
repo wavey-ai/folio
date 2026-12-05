@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::io;
 
 use quick_xml::Reader;
 use quick_xml::de::DeError;
@@ -6,7 +7,7 @@ use quick_xml::escape::unescape;
 use quick_xml::events::{BytesRef, BytesStart, Event};
 use serde_json::{Map, Value};
 
-use crate::mapper::{Config, Leaf, LeafBuilder, Record};
+use crate::mapper::{Config, Leaf, LeafBuilder, LeafRef, Record, StreamingLeafBuilder};
 
 pub fn xml_to_json(input: &str) -> Result<Value, DeError> {
     let mut reader = Reader::from_str(input);
@@ -101,6 +102,70 @@ pub(crate) fn xml_to_leaves(
         return Err(DeError::Custom("XML requires a root element".to_owned()));
     }
     Ok(builder.finish())
+}
+
+pub(crate) fn stream_xml_leaves<F>(
+    config: &Config,
+    name: &str,
+    input: &str,
+    on_leaf: &mut F,
+) -> Result<(), DeError>
+where
+    F: FnMut(LeafRef<'_>) -> io::Result<()>,
+{
+    let repeated = repeated_element_paths(input)?;
+    let mut reader = Reader::from_str(input);
+    reader.config_mut().trim_text(false);
+
+    let mut builder = StreamingLeafBuilder::new(config, name, input.as_bytes(), on_leaf);
+    let mut stack: Vec<StreamFrame> = Vec::new();
+    let mut root_seen = false;
+    let mut run = String::new();
+
+    loop {
+        match reader.read_event().map_err(DeError::from)? {
+            Event::Start(element) => {
+                flush_run(&mut run, stack.last_mut().map(|frame| &mut frame.text));
+                if stack.is_empty() {
+                    require_new_root(&mut root_seen)?;
+                }
+                let frame =
+                    open_stream_frame_streaming(&element, &mut stack, &repeated, &mut builder, name)?;
+                stack.push(frame);
+            }
+            Event::Empty(element) => {
+                flush_run(&mut run, stack.last_mut().map(|frame| &mut frame.text));
+                if stack.is_empty() {
+                    require_new_root(&mut root_seen)?;
+                }
+                let frame =
+                    open_stream_frame_streaming(&element, &mut stack, &repeated, &mut builder, name)?;
+                finish_stream_frame_streaming(frame, &mut builder);
+            }
+            Event::Text(text) => run.push_str(&unescape(&text.xml_content()?)?),
+            Event::CData(text) => run.push_str(&text.xml_content()?),
+            Event::GeneralRef(reference) => push_reference(&mut run, &reference)?,
+            Event::End(_) => {
+                flush_run(&mut run, stack.last_mut().map(|frame| &mut frame.text));
+                let frame = stack.pop().ok_or_else(|| {
+                    DeError::Custom("XML contains an unmatched closing element".to_owned())
+                })?;
+                finish_stream_frame_streaming(frame, &mut builder);
+            }
+            Event::Eof => break,
+            Event::Decl(_) | Event::PI(_) | Event::DocType(_) | Event::Comment(_) => {}
+        }
+    }
+
+    if !stack.is_empty() {
+        return Err(DeError::UnexpectedEof);
+    }
+    if !root_seen {
+        return Err(DeError::Custom("XML requires a root element".to_owned()));
+    }
+    builder
+        .finish()
+        .map_err(|err| DeError::Custom(err.to_string()))
 }
 
 fn repeated_element_paths(input: &str) -> Result<HashSet<String>, DeError> {
@@ -242,6 +307,79 @@ fn finish_stream_frame(frame: StreamFrame, builder: &mut LeafBuilder<'_>) {
         frame.prefix
     };
     builder.add_string(&frame.record, &path, frame.text);
+}
+
+fn open_stream_frame_streaming<F: FnMut(LeafRef<'_>) -> io::Result<()>>(
+    element: &BytesStart<'_>,
+    stack: &mut [StreamFrame],
+    repeated: &HashSet<String>,
+    builder: &mut StreamingLeafBuilder<'_, F>,
+    source_name: &str,
+) -> Result<StreamFrame, DeError> {
+    let element_name = element_name(element)?;
+    let (absolute_path, record, prefix) = if let Some(parent) = stack.last_mut() {
+        parent.has_children = true;
+        let absolute_path = absolute_path(&parent.absolute_path, &element_name);
+        let field_path = field_path(&parent.prefix, &element_name);
+        if repeated.contains(&absolute_path) {
+            (
+                absolute_path,
+                builder.child(&parent.record, &field_path),
+                String::new(),
+            )
+        } else {
+            (absolute_path, parent.record.clone(), field_path)
+        }
+    } else {
+        (
+            element_name.clone(),
+            builder.root(source_name),
+            String::new(),
+        )
+    };
+
+    let decoder = element.decoder();
+    let mut has_attributes = false;
+    for attribute in element.attributes() {
+        let attribute = attribute?;
+        let attribute_name = decoder.decode(attribute.key.as_ref())?;
+        let value = attribute.decode_and_unescape_value(decoder)?;
+        let path = field_path(&prefix, &format!("@{attribute_name}"));
+        builder.add_string(&record, &path, &value);
+        has_attributes = true;
+    }
+
+    Ok(StreamFrame {
+        absolute_path,
+        record,
+        prefix,
+        has_attributes,
+        has_children: false,
+        text: String::new(),
+    })
+}
+
+fn finish_stream_frame_streaming<F: FnMut(LeafRef<'_>) -> io::Result<()>>(
+    frame: StreamFrame,
+    builder: &mut StreamingLeafBuilder<'_, F>,
+) {
+    if frame.has_attributes || frame.has_children {
+        if !frame.text.is_empty() {
+            builder.add_string(
+                &frame.record,
+                &field_path(&frame.prefix, "$text"),
+                &frame.text,
+            );
+        }
+        return;
+    }
+
+    let path = if frame.prefix.is_empty() {
+        "value"
+    } else {
+        &frame.prefix
+    };
+    builder.add_string(&frame.record, path, &frame.text);
 }
 
 /// Adds a run of character data to an element's text. A run is the text, entity references

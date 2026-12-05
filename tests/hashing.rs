@@ -197,3 +197,108 @@ fn stable_keys_can_be_skipped() {
         |leaves: &[Leaf]| -> Vec<String> { leaves.iter().map(|leaf| leaf.id.clone()).collect() };
     assert_eq!(ids(&skipped), ids(&full));
 }
+
+#[test]
+fn norm_value_hash_canonicalizes_numbers_and_case() {
+    use json2leaf::{norm_value_hash, normalize_value};
+
+    assert_eq!(normalize_value("000731"), "731");
+    assert_eq!(normalize_value("731.0"), "731");
+    assert_eq!(normalize_value(" +00731.00 "), "731");
+    assert_eq!(normalize_value("-0.00"), "0");
+    assert_eq!(normalize_value(" US "), "us");
+
+    assert_eq!(norm_value_hash("000731"), norm_value_hash("731"));
+    assert_eq!(norm_value_hash("731"), norm_value_hash("731.0"));
+    assert_eq!(norm_value_hash(" US "), norm_value_hash("us"));
+    assert_ne!(norm_value_hash("731.5"), norm_value_hash("731"));
+}
+
+#[test]
+fn streaming_jsonl_and_csv_match_json_keys_and_paths() {
+    let mapper = Mapper::new(Config::default());
+    let json_leaves = mapper
+        .map_json(
+            "airports",
+            br#"[{"code":"LHR","elev":83},{"code":"JFK","elev":13}]"#,
+        )
+        .unwrap();
+
+    let mut jsonl_rows = Vec::new();
+    let jsonl_input = b"{\"code\":\"LHR\",\"elev\":83}\n{\"code\":\"JFK\",\"elev\":13}\n";
+    let count = mapper
+        .stream_jsonl("airports", &jsonl_input[..], |leaf| {
+            jsonl_rows.push((
+                leaf.name.to_owned(),
+                leaf.path.to_owned(),
+                leaf.value.to_owned(),
+                leaf.key.to_owned(),
+                leaf.path_hash,
+            ));
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(count, 2);
+
+    let json_tuples: Vec<_> = json_leaves
+        .iter()
+        .map(|l| {
+            (
+                l.name.clone(),
+                l.path.clone(),
+                l.value_text(),
+                l.key.to_string(),
+                l.path_hash,
+            )
+        })
+        .collect();
+    assert_eq!(jsonl_rows, json_tuples);
+
+    let mut csv_rows = Vec::new();
+    let csv_input = b"code,elev\nLHR,83\nJFK,13\n";
+    let csv_count = mapper
+        .stream_delimited("airports", &csv_input[..], b',', None, |leaf| {
+            csv_rows.push((
+                leaf.name.to_owned(),
+                leaf.path.to_owned(),
+                leaf.value.to_owned(),
+                leaf.key.to_owned(),
+                leaf.path_hash,
+            ));
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(csv_count, 2);
+    assert_eq!(csv_rows, json_tuples);
+}
+
+#[test]
+fn csv_column_inference_keeps_mixed_title_columns_as_string() {
+    use json2leaf::DataType;
+
+    let mapper = Mapper::new(Config::default());
+    let tsv = b"tconst\tprimaryTitle\tnumVotes\ntt0001\tCarmencita\t2246\ntt0002\t1917\t680000\ntt0003\tTrue\t120\n";
+    let mut types_by_path: Vec<(String, DataType)> = Vec::new();
+    mapper
+        .stream_delimited("titles", &tsv[..], b'\t', Some("\\N"), |leaf| {
+            if leaf.name != "_tree" {
+                types_by_path.push((leaf.path.to_owned(), leaf.data_type));
+            }
+            Ok(())
+        })
+        .unwrap();
+
+    // Every `primary_title` cell (including "1917" and "True") stays String; `num_votes` stays Number.
+    assert!(
+        types_by_path
+            .iter()
+            .filter(|(p, _)| p == "primary_title")
+            .all(|(_, dt)| *dt == DataType::String)
+    );
+    assert!(
+        types_by_path
+            .iter()
+            .filter(|(p, _)| p == "num_votes")
+            .all(|(_, dt)| *dt == DataType::Number)
+    );
+}
